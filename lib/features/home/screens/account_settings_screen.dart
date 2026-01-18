@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'privacy_policy_screen.dart';
 import 'terms_of_service_screen.dart';
+import 'edit_profile_screen.dart';
+
+
 
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key});
@@ -41,13 +44,21 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             onTap: () {}, // Handled as read-only
           ),
           _buildSettingsTile(
-            icon: Icons.person_outline,
-            title: "Edit Profile Details",
-            subtitle: "Change username, bio, and location",
-            onTap: () {
-              // Navigate to Edit Profile screen
-            },
-          ),
+  icon: Icons.person_outline,
+  title: "Edit Profile Details",
+  subtitle: "Change username, bio, and location",
+  onTap: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(builder: (context) => const EditProfileScreen()),
+  ).then((_) {
+    // This runs when the user comes BACK from the Edit Profile screen
+    setState(() {
+      // This triggers a rebuild to show the updated email/username
+    });
+  });
+},
+),
 
           const Divider(indent: 16, endIndent: 16, height: 32),
 
