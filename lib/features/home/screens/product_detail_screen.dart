@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/product_model.dart';
+import 'view_profile_screen.dart';
+
 
 class ProductDetailScreen extends StatefulWidget {
   final Product product;
@@ -196,13 +198,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
         const Spacer(),
         OutlinedButton(
-          onPressed: () {},
-          style: OutlinedButton.styleFrom(
-            side: BorderSide(color: thriftlyTeal),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          child: Text("View Profile", style: TextStyle(color: thriftlyTeal)),
-        )
+  onPressed: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ViewProfileScreen(sellerId: widget.product.sellerId),
+      ),
+    );
+  },
+  style: OutlinedButton.styleFrom(
+    side: BorderSide(color: thriftlyTeal),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+  ),
+  child: Text("View Profile", style: TextStyle(color: thriftlyTeal)),
+)
       ],
     );
   }

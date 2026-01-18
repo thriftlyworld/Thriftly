@@ -3,7 +3,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'privacy_policy_screen.dart';
 import 'terms_of_service_screen.dart';
 
-
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key});
 
@@ -15,7 +14,6 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   final supabase = Supabase.instance.client;
   final Color thriftlyTeal = const Color(0xFF008080);
   
-  // Local state for toggles (Usually you'd fetch these from a 'preferences' table)
   bool _notificationsEnabled = true;
 
   @override
@@ -40,9 +38,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             icon: Icons.email_outlined,
             title: "Email",
             subtitle: user?.email ?? "Not available",
-            onTap: () {
-              // Show a read-only dialog or email change flow
-            },
+            onTap: () {}, // Handled as read-only
           ),
           _buildSettingsTile(
             icon: Icons.person_outline,
@@ -70,19 +66,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
           const Divider(indent: 16, endIndent: 16, height: 32),
 
-          // --- SECURITY & PRIVACY ---
-          _buildSectionHeader("Security & Privacy"),
+          // --- SECURITY ---
+          _buildSectionHeader("Security"),
           _buildSettingsTile(
             icon: Icons.lock_open_outlined,
             title: "Change Password",
             onTap: () {
-              // Logic to send Supabase password reset
+              // Trigger password reset email flow via Supabase
             },
-          ),
-          _buildSettingsTile(
-            icon: Icons.visibility_outlined,
-            title: "Blocked Users",
-            onTap: () {},
           ),
 
           const Divider(indent: 16, endIndent: 16, height: 32),
@@ -90,38 +81,40 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           // --- LEGAL ---
           _buildSectionHeader("Legal"),
           _buildSettingsTile(
-  icon: Icons.description_outlined,
-  title: "Terms of Service",
-  onTap: () {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const TermsOfServiceScreen()),
-    );
-  },
-),
-           _buildSettingsTile(
-  icon: Icons.gavel_outlined,
-  title: "Privacy Policy",
-  onTap: () {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()),
-    );
-  },
-),
+            icon: Icons.description_outlined,
+            title: "Terms of Service",
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const TermsOfServiceScreen()),
+              );
+            },
+          ),
+          _buildSettingsTile(
+            icon: Icons.gavel_outlined,
+            title: "Privacy Policy",
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()),
+              );
+            },
+          ),
 
-          const SizedBox(height: 30),
+          const SizedBox(height: 40),
 
           // --- DANGER ZONE ---
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          Center(
             child: TextButton(
               onPressed: _confirmAccountDeletion,
               style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text("Delete Account permanently"),
+              child: const Text(
+                "Delete Account permanently",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 40),
         ],
       ),
     );
@@ -163,14 +156,21 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text("Are you sure?"),
-        content: const Text("Deleting your account will remove all your listings and order history. This action cannot be undone."),
+        title: const Text("Delete Account?"),
+        content: const Text(
+            "This will remove all your listings and history. This action cannot be undone."),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Cancel"),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
-              // Typically requires a request to a backend/Edge function
+              // Delete logic here
               Navigator.pop(context);
             },
             child: const Text("Confirm Delete"),
