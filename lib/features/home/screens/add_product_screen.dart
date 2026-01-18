@@ -2,11 +2,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart'; // New Import
 import '../models/product_model.dart';
+import 'package:device_info_plus/device_info_plus.dart';
+
 
 class AddProductScreen extends StatefulWidget {
   final Product? productToEdit;
-  final VoidCallback? onUploadComplete; // Received from MainScreen
+  final VoidCallback? onUploadComplete;
 
   const AddProductScreen({
     super.key, 
@@ -29,6 +32,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String _selectedCondition = 'Good';
   bool _isLoading = false;
   bool _showSuccess = false;
+  bool _isPickingImage = false;
 
   final List<File> _newImageFiles = [];
   List<String> _existingUrls = [];
@@ -50,14 +54,39 @@ class _AddProductScreenState extends State<AddProductScreen> {
     }
   }
 
-  bool _isPickingImage = false;
-
+  // --- UPDATED: PERMISSION HANDLING ---
   Future<void> _pickImages() async {
-    if (_isPickingImage) return;
-    setState(() => _isPickingImage = true);
+  if (_isPickingImage) return;
 
+  PermissionStatus status;
+
+  // 1. Version-aware Permission Request
+  if (Platform.isAndroid) {
+    final androidInfo = await DeviceInfoPlugin().androidInfo;
+    
+    // API 33 is Android 13
+    if (androidInfo.version.sdkInt >= 33) {
+      status = await Permission.photos.request();
+    } else {
+      status = await Permission.storage.request();
+    }
+  } else {
+    // iOS and other platforms
+    status = await Permission.photos.request();
+  }
+
+  // 2. First Async Guard: Check if user is still on screen
+  if (!mounted) return;
+
+  if (status.isGranted) {
+    setState(() => _isPickingImage = true);
+    
     try {
       final List<XFile> selected = await _picker.pickMultiImage(imageQuality: 70);
+      
+      // 3. Second Async Guard: Check again after image picker returns
+      if (!mounted) return;
+
       if (selected.isNotEmpty) {
         setState(() {
           _newImageFiles.addAll(selected.map((x) => File(x.path)).toList());
@@ -66,10 +95,30 @@ class _AddProductScreenState extends State<AddProductScreen> {
     } catch (e) {
       debugPrint("Error picking images: $e");
     } finally {
-      setState(() => _isPickingImage = false);
+      if (mounted) setState(() => _isPickingImage = false);
     }
+  } else if (status.isPermanentlyDenied) {
+    _showPermissionDialog();
+  } else {
+    _showSnackBar("Permission denied. Access to photos is required to list items.", isError: true);
+  }
+}
+
+  void _showPermissionDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Photo Access Required"),
+        content: const Text("Please enable storage access in settings to select product photos."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
+          TextButton(onPressed: () => openAppSettings(), child: const Text("Settings")),
+        ],
+      ),
+    );
   }
 
+  // --- UPDATED: ASYNC GAP FIXES ---
   Future<void> _uploadProduct() async {
     FocusManager.instance.primaryFocus?.unfocus();
 
@@ -86,10 +135,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
       final user = supabase.auth.currentUser;
       List<String> allImageUrls = [..._existingUrls];
 
-      // Upload Images to Supabase Storage
+      // Upload Images
       for (int i = 0; i < _newImageFiles.length; i++) {
         final file = _newImageFiles[i];
-        final fileName = '${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
+        final fileName = '${user!.id}/${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
         final path = 'public/$fileName';
 
         await supabase.storage.from('product-images').upload(path, file);
@@ -113,25 +162,22 @@ class _AddProductScreenState extends State<AddProductScreen> {
         await supabase.from('products').update(productData).eq('id', widget.productToEdit!.id);
       }
 
-      // Success Animation
+      if (!mounted) return; // Guard for Success State
+
       setState(() {
         _isLoading = false;
         _showSuccess = true;
       });
 
-      await Future.delayed(const Duration(milliseconds: 1200));
+      await Future.delayed(const Duration(milliseconds: 1500));
 
-      if (!mounted) return;
+      if (!mounted) return; // Final guard before navigation/snackbars
 
-      // --- LOGIC TO PREVENT BLACK SCREEN ---
       if (widget.productToEdit != null) {
-        // CASE A: Editing (Pushed Screen) -> We POP
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: const Text("Item Updated!"), backgroundColor: thriftlyTeal),
-        );
+        _showSnackBar("Item Updated!");
       } else {
-        // CASE B: Creating (Tab Screen) -> We RESET & SWITCH TAB
+        // Reset Form
         _titleCtrl.clear();
         _descCtrl.clear();
         _priceCtrl.clear();
@@ -140,14 +186,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _showSuccess = false;
         });
 
-        // Trigger the callback to go home
         if (widget.onUploadComplete != null) {
           widget.onUploadComplete!();
         }
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: const Text("Item Listed Successfully!"), backgroundColor: thriftlyTeal),
-        );
+        _showSnackBar("Item Listed Successfully!");
       }
 
     } catch (e) {
@@ -158,6 +200,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
     }
   }
+
+  
 
   @override
   Widget build(BuildContext context) {
