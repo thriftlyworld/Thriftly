@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../controllers/auth_controller.dart';
+import 'package:country_picker/country_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
+import '../controllers/auth_controller.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,69 +12,60 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
-  // Login Controllers
-final _emailCtrl = TextEditingController();
-final _passCtrl = TextEditingController();
+  // --- CONTROLLERS ---
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _signupEmailCtrl = TextEditingController();
+  final _signupPassCtrl = TextEditingController();
+  final _whatsappCtrl = TextEditingController();
 
-// Sign Up Controllers (New)
-final _signupEmailCtrl = TextEditingController();
-final _signupPassCtrl = TextEditingController();
-final _whatsappCtrl = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  late TabController _tabController;
 
-final _formKey = GlobalKey<FormState>();
-
-  late TabController _tabController; // To track which tab is active
+  // --- STATE VARIABLES ---
   bool _obscureText = true;
-  
+  bool _rememberMe = false;
+
+  Country _selectedCountry = Country(
+    phoneCode: "233",
+    countryCode: "GH",
+    e164Sc: 0,
+    geographic: true,
+    level: 1,
+    name: "Ghana",
+    example: "Ghana",
+    displayName: "Ghana",
+    displayNameNoCountryCode: "Ghana",
+    e164Key: "",
+  );
+
   final Color thriftlyTeal = const Color(0xFF008080);
   final Color thriftlyBackground = const Color(0xFF006666);
 
   @override
   void initState() {
     super.initState();
-    // Initialize TabController to listen to tab changes
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) {
-        setState(() {}); // Rebuild UI when tab switches
-      }
+      if (!_tabController.indexIsChanging) setState(() {});
     });
-     _loadSavedCredentials(); // 2. Load details when the app starts
+    _loadSavedCredentials();
   }
-    
-
-    bool _rememberMe = false; // New variable to track the checkbox
-
-
 
   @override
-void dispose() {
-  _emailCtrl.dispose();
-  _passCtrl.dispose();
-  _signupEmailCtrl.dispose();
-  _signupPassCtrl.dispose();
-  _whatsappCtrl.dispose();
-  _tabController.dispose();
-  super.dispose();
-}
-
-  @override
-  @override
-Widget build(BuildContext context) {
-  final auth = context.watch<AuthController>();
-  
-  // 1. Add this safety check:
-  // If the controller isn't ready, show a simple loader 
-  // to prevent the "late initialization" crash.
-  if (!mounted) return const SizedBox.shrink();
-
-  // 2. Use a local variable that defaults to true if the index can't be read yet
-  bool isLogin = true;
-  try {
-    isLogin = _tabController.index == 0;
-  } catch (_) {
-    isLogin = true; // Default to Login if controller is in a weird state
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _signupEmailCtrl.dispose();
+    _signupPassCtrl.dispose();
+    _whatsappCtrl.dispose();
+    _tabController.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) {
+    bool isLogin = _tabController.index == 0;
 
     return Scaffold(
       backgroundColor: thriftlyBackground,
@@ -99,17 +90,18 @@ Widget build(BuildContext context) {
                     color: Colors.white.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(30),
                   ),
-                  child: Image.asset('assets/images/app_icon.png', height: 100),
+                  child: Image.asset('assets/images/app_icon.png', height: 100, errorBuilder: (c, e, s) => const Icon(Icons.shopping_bag, size: 100, color: Colors.white)),
                 ),
                 const SizedBox(height: 16),
-                const Text("Thriftly", style: TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.bold)),
+                const Text("Thriftly",
+                    style: TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 40),
 
                 // --- TAB SELECTOR ---
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 60),
                   child: TabBar(
-                    controller: _tabController, // Attach controller
+                    controller: _tabController,
                     indicatorColor: Colors.white,
                     dividerColor: Colors.transparent,
                     labelColor: Colors.white,
@@ -119,78 +111,102 @@ Widget build(BuildContext context) {
                 ),
 
                 // --- AUTH CARD ---
-                // --- AUTH CARD ---
-Padding(
-  padding: const EdgeInsets.all(24.0),
-  child: Container(
-    padding: const EdgeInsets.all(24),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(28),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-    ),
-    child: Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Email field switches between _emailCtrl (Login) and _signupEmailCtrl (Signup)
-          _customField(
-            "Email Address",
-            isLogin ? _emailCtrl : _signupEmailCtrl,
-            Icons.alternate_email,
-            validator: (val) => (val == null || !val.contains('@')) ? "Enter a valid email" : null,
-          ),
-          const SizedBox(height: 16),
-          
-          // --- WHATSAPP FIELD (Only shows on Sign Up) ---
-          if (!isLogin) ...[
-            _customField(
-              "WhatsApp Number", 
-              _whatsappCtrl, 
-              Icons.phone_android,
-              validator: (val) => (val == null || val.isEmpty) ? "Required for contact" : null,
-            ),
-            const SizedBox(height: 16),
-          ],
+                Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _customField(
+                            "Email Address",
+                            isLogin ? _emailCtrl : _signupEmailCtrl,
+                            Icons.alternate_email,
+                            type: TextInputType.emailAddress,
+                            validator: (val) => (val == null || !val.contains('@')) ? "Enter a valid email" : null,
+                          ),
+                          const SizedBox(height: 16),
 
-          // Password field switches between _passCtrl (Login) and _signupPassCtrl (Signup)
-          _customField(
-            "Password",
-            isLogin ? _passCtrl : _signupPassCtrl,
-            Icons.lock_outline,
-            isPassword: true,
-            validator: (val) => (val == null || val.length < 6) ? "Minimum 6 characters" : null,
-          ),
-          
-          if (isLogin)
-            TextButton(
-              onPressed: () => _showForgotPasswordDialog(auth),
-              child: const Text(
-                "Forgot Password?", 
-                style: TextStyle(color: Colors.white70)
-              ),
-            ),
-            
-            Row(
-  children: [
-    Checkbox(
-      value: _rememberMe,
-      activeColor: thriftlyTeal,
-      onChanged: (val) => setState(() => _rememberMe = val!),
-    ),
-    const Text("Remember Me", style: TextStyle(color: Colors.white70)),
-    const Spacer(),
-    
-  ],
-), 
-          const SizedBox(height: 16),
-          _primaryButton(auth, isLogin ? "Welcome Back" : "Create Account", isLogin),
-        ],
-      ),
-    ),
-  ),
-),
+                          if (!isLogin) ...[
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                GestureDetector(
+                                  onTap: () => _pickCountry(),
+                                  child: Container(
+                                    height: 58,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                                    child: Center(
+                                      child: Text(
+                                        "${_selectedCountry.flagEmoji} +${_selectedCountry.phoneCode}",
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _customField(
+                                    "WhatsApp",
+                                    _whatsappCtrl,
+                                    Icons.phone_android,
+                                    type: TextInputType.phone,
+                                    validator: (val) => (val == null || val.isEmpty) ? "Required" : null,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
+                          _customField(
+                            "Password",
+                            isLogin ? _passCtrl : _signupPassCtrl,
+                            Icons.lock_outline,
+                            isPassword: true,
+                            validator: (val) => (val == null || val.length < 6) ? "Minimum 6 characters" : null,
+                          ),
+
+                          if (isLogin) ...[
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                onPressed: () => _showForgotPasswordDialog(),
+                                child: const Text("Forgot Password?", style: TextStyle(color: Colors.white70)),
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                Checkbox(
+                                  value: _rememberMe,
+                                  activeColor: thriftlyTeal,
+                                  onChanged: (val) => setState(() => _rememberMe = val!),
+                                ),
+                                const Text("Remember Me", style: TextStyle(color: Colors.white70)),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+
+                          // Optimized Button using Consumer
+                          Consumer<AuthController>(
+                            builder: (context, auth, _) {
+                              return _primaryButton(auth, isLogin ? "Welcome Back" : "Create Account", isLogin);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -199,7 +215,8 @@ Padding(
     );
   }
 
-  // --- UPDATED PRIMARY BUTTON ---
+  // --- WIDGETS ---
+
   Widget _primaryButton(AuthController auth, String label, bool isLogin) {
     return ElevatedButton(
       onPressed: auth.isLoading ? null : () {
@@ -219,185 +236,153 @@ Padding(
     );
   }
 
-  // --- SIGNUP HANDLER ---
+  Widget _customField(String label, TextEditingController ctrl, IconData icon, {bool isPassword = false, TextInputType? type, String? Function(String?)? validator}) {
+    return TextFormField(
+      controller: ctrl,
+      validator: validator,
+      keyboardType: type,
+      obscureText: isPassword ? _obscureText : false,
+      style: const TextStyle(color: Colors.black87),
+      decoration: InputDecoration(
+        hintText: label,
+        hintStyle: const TextStyle(color: Colors.black38),
+        prefixIcon: Icon(icon, color: thriftlyTeal, size: 20),
+        suffixIcon: isPassword ? IconButton(
+          icon: Icon(_obscureText ? Icons.visibility_off : Icons.visibility, color: Colors.black38),
+          onPressed: () => setState(() => _obscureText = !_obscureText),
+        ) : null,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        errorStyle: const TextStyle(color: Colors.yellowAccent, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  // --- LOGIC ---
+
+  void _pickCountry() {
+    showCountryPicker(
+      context: context,
+      showPhoneCode: true,
+      onSelect: (Country country) => setState(() => _selectedCountry = country),
+      countryListTheme: CountryListThemeData(borderRadius: BorderRadius.circular(20)),
+    );
+  }
+
   Future<void> _handleSignup(AuthController auth) async {
   try {
+    // 1. Sanitize phone
+    String phone = _whatsappCtrl.text.trim();
+    if (phone.startsWith('0')) phone = phone.substring(1);
+    
+    // 2. Create the full string
+    String fullPhone = "+${_selectedCountry.phoneCode}$phone"; 
+
+    // 3. PASS fullPhone HERE (Previously you might have had the logic inside the call)
     await auth.signUpWithEmail(
-      email: _signupEmailCtrl.text.trim(), // Use signup controller
-      password: _signupPassCtrl.text,       // Use signup controller
-      whatsapp: _whatsappCtrl.text.trim(),
+      email: _signupEmailCtrl.text.trim(),
+      password: _signupPassCtrl.text,
+      whatsapp: fullPhone, // <--- Use the variable here
+      data: {'location': _selectedCountry.name}, 
     );
+    
     _showStatus("Success! Check your email.");
   } catch (e) {
     _showStatus(e.toString(), isError: true);
   }
 }
- Widget _customField(
-  String label, 
-  TextEditingController ctrl, 
-  IconData icon, {
-  bool isPassword = false,
-  String? Function(String?)? validator,
- }) {
-  return TextFormField(
-    controller: ctrl,
-    validator: validator,
-    obscureText: isPassword ? _obscureText : false,
-    // --- FIX: Change text color to dark grey/teal so it's visible ---
-    style: const TextStyle(color: Colors.black87), 
-    decoration: InputDecoration(
-      hintText: label,
-      // --- FIX: Change hint color to a subtle grey ---
-      hintStyle: const TextStyle(color: Colors.black38),
-      prefixIcon: Icon(icon, color: const Color(0xFF008080), size: 20),
-      suffixIcon: isPassword
-          ? IconButton(
-              icon: Icon(
-                _obscureText ? Icons.visibility_off : Icons.visibility,
-                color: Colors.black38,
-              ),
-              onPressed: () => setState(() => _obscureText = !_obscureText),
-            )
-          : null,
-      filled: true,
-      fillColor: Colors.white, // Solid white background like the image
-      contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
-      // Style for validation error text
-      errorStyle: const TextStyle(color: Colors.yellowAccent, fontWeight: FontWeight.bold),
-    ),
-  );
- }
 
+  Future<void> _handleLogin(AuthController auth) async {
+    try {
+      await auth.signInWithEmail(
+        email: _emailCtrl.text.trim(),
+        password: _passCtrl.text,
+      );
+      await _saveCredentials();
+    } catch (e) {
+      _showStatus(e.toString(), isError: true);
+    }
+  }
 
-   
-   void _showForgotPasswordDialog(AuthController auth) {
-  final resetEmailCtrl = TextEditingController();
-  final dialogFormKey = GlobalKey<FormState>();
+  void _showForgotPasswordDialog() {
+    final resetEmailCtrl = TextEditingController();
+    final auth = context.read<AuthController>();
 
-  showDialog(
-    context: context,
-    builder: (context) {
-      return AlertDialog(
-        backgroundColor: const Color(0xFF006666), // Match your dark teal
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
-          "Reset Password",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Form(
-          key: dialogFormKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                "Enter your email and we'll send you a link to get back into your account.",
-                style: TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-              const SizedBox(height: 20),
-              // Reusing your custom field style but with darker text
-              TextFormField(
-                controller: resetEmailCtrl,
-                style: const TextStyle(color: Colors.black87),
-                validator: (val) => (val == null || !val.contains('@')) ? "Enter a valid email" : null,
-                decoration: InputDecoration(
-                  hintText: "Email Address",
-                  fillColor: Colors.white,
-                  filled: true,
-                  prefixIcon: const Icon(Icons.email_outlined, color: Color(0xFF008080)),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel", style: TextStyle(color: Colors.white70)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xFF008080),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    showDialog(
+      context: context,
+      builder: (dialogContext) { // We name this dialogContext to be specific
+        return AlertDialog(
+          backgroundColor: const Color(0xFF006666),
+          title: const Text("Reset Password", style: TextStyle(color: Colors.white)),
+          content: TextField(
+            controller: resetEmailCtrl,
+            style: const TextStyle(color: Colors.black87),
+            decoration: const InputDecoration(
+              hintText: "Email Address",
+              fillColor: Colors.white,
+              filled: true,
             ),
-            onPressed: () async {
-              if (dialogFormKey.currentState!.validate()) {
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text("Cancel", style: TextStyle(color: Colors.white70)),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final email = resetEmailCtrl.text.trim();
+                if (email.isEmpty) return;
+
                 try {
-                  await auth.sendPasswordReset(resetEmailCtrl.text.trim());
-                  if (!context.mounted) return;
-                  Navigator.pop(context);
-                  _showStatus("Reset link sent! Check your inbox.");
+                  await auth.sendPasswordReset(email);
+
+                  // 1. Check if the dialog is still visible (mounted)
+                  if (!dialogContext.mounted) return;
+
+                  // 2. Use the dialog's specific context to pop
+                  Navigator.of(dialogContext).pop();
+                  
+                  _showStatus("Reset link sent!");
                 } catch (e) {
                   _showStatus(e.toString(), isError: true);
                 }
-              }
-            },
-            child: const Text("Send Link"),
-          ),
-        ],
-      );
-    },
-  );
-}
-
- Future<void> _handleLogin(AuthController auth) async {
-  try {
-    await auth.signInWithEmail(
-      email: _emailCtrl.text.trim(),
-      password: _passCtrl.text,
+              },
+              child: const Text("Send"),
+            ),
+          ],
+        );
+      },
     );
-    
-    // SAVE HERE ON SUCCESS
-    await _saveCredentials(); 
-    
-  } catch (e) {
-    if (!mounted) return;
-    _showStatus(e.toString(), isError: true);
   }
-}
-void _showStatus(String message, {bool isError = false}) {
-  if (!mounted) return; // Safety check
-  
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
+
+  void _showStatus(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(message),
-      backgroundColor: isError ? Colors.redAccent : const Color(0xFF008080),
+      backgroundColor: isError ? Colors.redAccent : thriftlyTeal,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      duration: const Duration(seconds: 3),
-    ),
-  );
-}
+    ));
+  }
 
   Future<void> _loadSavedCredentials() async {
-  final prefs = await SharedPreferences.getInstance();
-  setState(() {
-    _emailCtrl.text = prefs.getString('saved_email') ?? '';
-    _passCtrl.text = prefs.getString('saved_password') ?? '';
-    _rememberMe = prefs.getBool('remember_me') ?? false;
-  });
-}
-
-   Future<void> _saveCredentials() async {
-  final prefs = await SharedPreferences.getInstance();
-  if (_rememberMe) {
-    await prefs.setString('saved_email', _emailCtrl.text);
-    await prefs.setString('saved_password', _passCtrl.text);
-    await prefs.setBool('remember_me', true);
-  } else {
-    // If unchecked, clear the storage
-    await prefs.remove('saved_email');
-    await prefs.remove('saved_password');
-    await prefs.setBool('remember_me', false);
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _emailCtrl.text = prefs.getString('saved_email') ?? '';
+      _passCtrl.text = prefs.getString('saved_password') ?? '';
+      _rememberMe = prefs.getBool('remember_me') ?? false;
+    });
   }
-}
 
+  Future<void> _saveCredentials() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_rememberMe) {
+      await prefs.setString('saved_email', _emailCtrl.text);
+      await prefs.setString('saved_password', _passCtrl.text);
+      await prefs.setBool('remember_me', true);
+    } else {
+      await prefs.clear();
+    }
+  }
 }

@@ -15,25 +15,28 @@ class AuthController extends ChangeNotifier {
   }
 
   // ---------------- EMAIL SIGN UP ----------------
-  // lib/features/auth/controllers/auth_controller.dart
-
-Future<void> signUpWithEmail({
+  Future<void> signUpWithEmail({
   required String email,
   required String password,
-  required String whatsapp, // Add this line
+  required String whatsapp,
+  Map<String, dynamic>? data, 
 }) async {
   try {
-    _setLoading(true); // Assuming you have a loading state setter
-    
-    await Supabase.instance.client.auth.signUp(
+    _setLoading(true);
+
+    // We pass whatsapp and location in the 'data' map. 
+    // Our new SQL Trigger picks these up automatically!
+    await _client.auth.signUp(
       email: email,
       password: password,
-      // This 'data' map stores extra info in the 'raw_user_meta_data' column in Supabase
       data: {
         'whatsapp': whatsapp,
+        'location': data?['location'] ?? 'Unknown',
       },
     );
+
   } catch (e) {
+    debugPrint("Signup Error: $e");
     rethrow;
   } finally {
     _setLoading(false);
