@@ -8,12 +8,15 @@ class MyListingsScreen extends StatefulWidget {
 
   @override
   State<MyListingsScreen> createState() => _MyListingsScreenState();
+  
 }
 
 class _MyListingsScreenState extends State<MyListingsScreen> {
+  
   final supabase = Supabase.instance.client;
   String _searchQuery = "";
   final Color thriftlyTeal = const Color(0xFF008080);
+  
 
   // Function to show the "Deleting..." popup
   void _showLoadingDialog() {
@@ -201,79 +204,115 @@ class _ListingItemState extends State<ListingItem> {
   }
 
   @override
-Widget build(BuildContext context) {
-  return Card(
-    elevation: 0.5,
-    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: ListTile(
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: widget.product.imageUrls.isNotEmpty
-              ? Image.network(widget.product.imageUrls.first, width: 60, height: 60, fit: BoxFit.cover)
-              : Container(width: 60, height: 60, color: Colors.grey[200], child: const Icon(Icons.image)),
-        ),
-        title: Text(
-          widget.product.title, 
-          style: const TextStyle(fontWeight: FontWeight.bold),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis, // Prevents long titles from breaking layout
-        ),
-        subtitle: Column( // Changing Row to Column here prevents horizontal overflow
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Text(
-              "\$${widget.product.price.toStringAsFixed(2)}", 
-              style: TextStyle(color: widget.thriftlyTeal, fontWeight: FontWeight.bold)
-            ),
-            Row(
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0.5,
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8.0),
+        child: ListTile(
+          // --- UPDATED LEADING WITH SOLD BANNER ---
+          leading: SizedBox(
+            width: 60,
+            height: 60,
+            child: Stack(
               children: [
-                Text(
-                  _localIsSold ? "Sold" : "Available", 
-                  style: TextStyle(color: _localIsSold ? Colors.red : Colors.green, fontSize: 12)
-                ),
-                Transform.scale(
-                  scale: 0.6,
-                  child: Switch(
-                    value: _localIsSold,
-                    onChanged: (val) {
-                      setState(() => _localIsSold = val);
-                      widget.onToggleStatus(val);
-                    },
-                    activeThumbColor: Colors.red,
-                    inactiveThumbColor: Colors.green,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: ColorFiltered(
+                    colorFilter: _localIsSold
+                        ? ColorFilter.mode(Colors.black.withValues(alpha: .3), BlendMode.darken)
+                        : const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
+                    child: widget.product.imageUrls.isNotEmpty
+                        ? Image.network(widget.product.imageUrls.first, width: 60, height: 60, fit: BoxFit.cover)
+                        : Container(width: 60, height: 60, color: Colors.grey[200], child: const Icon(Icons.image)),
                   ),
                 ),
+                if (_localIsSold)
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        "SOLD",
+                        style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
               ],
             ),
-          ],
-        ),
-        trailing: Column( // Move actions to a vertical column to save horizontal space
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Expanded(
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: const Icon(Icons.edit_outlined, color: Colors.blue, size: 20),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => AddProductScreen(productToEdit: widget.product))),
+          ),
+          // ------------------------------------------
+          title: Text(
+            widget.product.title,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 4),
+              Text(
+                widget.product.formattedPrice, // Using your new professional getter
+                style: TextStyle(color: widget.thriftlyTeal, fontWeight: FontWeight.bold),
               ),
-            ),
-            Expanded(
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
-                onPressed: widget.onDelete,
+              Row(
+                children: [
+                  Text(
+                    _localIsSold ? "Marked as Sold" : "Available",
+                    style: TextStyle(color: _localIsSold ? Colors.red : Colors.green, fontSize: 12),
+                  ),
+                  Transform.scale(
+                    scale: 0.6,
+                    child: Switch(
+                      value: _localIsSold,
+                      onChanged: (val) {
+                        setState(() => _localIsSold = val);
+                        widget.onToggleStatus(val);
+                      },
+                      activeThumbColor: Colors.red,
+                      activeTrackColor: Colors.red.withValues(alpha: 0.2),
+                      inactiveThumbColor: Colors.green,
+                      inactiveTrackColor: Colors.green.withValues(alpha: 0.2),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+            ],
+          ),
+          trailing: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Expanded(
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  icon: const Icon(Icons.edit_outlined, color: Colors.blue, size: 20),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => AddProductScreen(productToEdit: widget.product),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                  onPressed: widget.onDelete,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 }

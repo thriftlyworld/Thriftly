@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:permission_handler/permission_handler.dart'; // 1. Add import
 import 'package:device_info_plus/device_info_plus.dart'; // 2. Add import
 import 'package:thriftly/main_screen.dart';
+import 'package:country_picker/country_picker.dart';
 
 class EditProfileScreen extends StatefulWidget {
   // 1. Define the parameter
@@ -21,6 +22,10 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
+
+ String _selectedCountry = ''; 
+ String _initialCountry = '';
+
   final supabase = Supabase.instance.client;
   final Color thriftlyTeal = const Color(0xFF008080);
   
@@ -45,6 +50,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _bioController = TextEditingController();
     _locationController = TextEditingController();
     _loadUserData();
+    
   }
 
   @override
@@ -56,30 +62,36 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _loadUserData() async {
-    final user = supabase.auth.currentUser;
-    if (user == null) return;
-    
-    try {
-      final data = await supabase.from('profiles').select().eq('id', user.id).single();
+  final user = supabase.auth.currentUser;
+  if (user == null) return;
+  
+  try {
+    final data = await supabase.from('profiles').select().eq('id', user.id).single();
 
-      if (mounted) {
-        setState(() {
-          // Store initial values to compare later
-          _initialUsername = data['username'] ?? '';
-          _initialBio = data['bio'] ?? '';
-          
-          _usernameController.text = _initialUsername;
-          _bioController.text = _initialBio;
-          _locationController.text = data['location'] ?? 'Not set'; 
-          _currentAvatarUrl = data['avatar_url'];
-          _isFetching = false;
-        });
-      }
-    } catch (e) { 
-      debugPrint("Error loading user: $e"); 
-      if (mounted) setState(() => _isFetching = false);
+    if (mounted) {
+      setState(() {
+        _initialUsername = data['username'] ?? '';
+        _initialBio = data['bio'] ?? '';
+        
+        // --- FETCH THE COUNTRY FROM SIGNUP ---
+        _initialCountry = data['country'] ?? ''; 
+        _selectedCountry = _initialCountry;
+        
+        _usernameController.text = _initialUsername;
+        _bioController.text = _initialBio;
+        
+        // Update the location controller text for the UI
+        _locationController.text = _selectedCountry.isEmpty ? "Not set" : _selectedCountry;
+        
+        _currentAvatarUrl = data['avatar_url'];
+        _isFetching = false;
+      });
     }
+  } catch (e) { 
+    debugPrint("Error loading user: $e"); 
+    if (mounted) setState(() => _isFetching = false);
   }
+}
 
   // --- NEW LOGIC FOR DISCARD CHANGES ---
 
@@ -215,13 +227,14 @@ void _showPermissionDialog() {
 
     // 3. Update Database
     // Note: We use _bioController here to match your UI controllers
-    await supabase.from('profiles').update({
-  'username': _usernameController.text.trim(), // <--- This must not be empty!
-  'bio': _bioController.text.trim(), 
-      'avatar_url': avatarUrl,
-      'updated_at': DateTime.now().toIso8601String(),
-    }).eq('id', user!.id);
-
+    // Inside _saveProfile()
+await supabase.from('profiles').update({
+  'username': _usernameController.text.trim(),
+  'bio': _bioController.text.trim(),
+  'country': _selectedCountry, // Add this line!
+  'avatar_url': avatarUrl,
+  'updated_at': DateTime.now().toIso8601String(),
+}).eq('id', user!.id);
     // --- ASYNC GAP GUARD ---
     if (!mounted) return;
 
@@ -308,18 +321,39 @@ void _showSnackBar(String message, {bool isError = false}) {
                 child: Column(
                   children: [
                     _buildAvatarPicker(),
-                    const SizedBox(height: 40),
-                    _buildTextField("Username", _usernameController, Icons.alternate_email),
-                    const SizedBox(height: 20),
-                    _buildTextField(
-                      "Account Location", 
-                      _locationController, 
-                      Icons.public,
-                      isReadOnly: true,
-                      suffix: const Icon(Icons.lock_outline, size: 18, color: Colors.grey),
-                    ),
-                    const SizedBox(height: 20),
-                    _buildTextField("Bio", _bioController, Icons.info_outline, maxLines: 4),
+const SizedBox(height: 40),
+
+_buildTextField("Username", _usernameController, Icons.alternate_email),
+
+const SizedBox(height: 20),
+
+// --- REPLACED OLD LOCATION FIELD WITH THIS ---
+GestureDetector(
+  onTap: () {
+    showCountryPicker(
+      context: context,
+      onSelect: (Country country) {
+        setState(() {
+          _selectedCountry = country.name;
+          _locationController.text = "${country.flagEmoji} ${country.name}";        });
+      },
+    );
+  },
+  child: AbsorbPointer(
+    child: _buildTextField(
+      "Account Country", 
+      _locationController, 
+      Icons.public,
+      isReadOnly: true, 
+      suffix: const Icon(Icons.arrow_drop_down, color: Colors.grey),
+    ),
+  ),
+),
+// ----------------------------------------------
+
+const SizedBox(height: 20),
+
+_buildTextField("Bio", _bioController, Icons.info_outline, maxLines: 4),
                     if (widget.isFirstTime) ...[
                       const SizedBox(height: 20),
                       TextButton(

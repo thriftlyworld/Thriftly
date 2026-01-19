@@ -143,12 +143,24 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
     try {
       final user = supabase.auth.currentUser;
+      if (user == null) throw "User not logged in"; // Extra safety
+
+      // --- ADDED: Fetch User's Country ---
+      final profileResponse = await supabase
+          .from('profiles')
+          .select('country')
+          .eq('id', user.id)
+          .single();
+      
+      final String sellerCountry = profileResponse['country'] ?? 'Ghana'; 
+      // -----------------------------------
+
       List<String> allImageUrls = [..._existingUrls];
 
       // Upload Images
       for (int i = 0; i < _newImageFiles.length; i++) {
         final file = _newImageFiles[i];
-        final fileName = '${user!.id}/${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
+        final fileName = '${user.id}/${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
         final path = 'public/$fileName';
 
         await supabase.storage.from('product-images').upload(path, file);
@@ -157,18 +169,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
 
       final productData = {
-        'seller_id': user!.id,
+        'seller_id': user.id,
         'title': _titleCtrl.text.trim(),
         'description': _descCtrl.text.trim(),
         'price': double.parse(_priceCtrl.text),
         'category': _selectedCategory,
         'image_urls': allImageUrls,
         'condition': _selectedCondition,
+        'country': sellerCountry, // --- ADDED: Include country in DB record ---
       };
 
       if (widget.productToEdit == null) {
         await supabase.from('products').insert(productData);
       } else {
+        // When editing, we usually keep the original country 
+        // unless you want them to be able to change it
         await supabase.from('products').update(productData).eq('id', widget.productToEdit!.id);
       }
 
