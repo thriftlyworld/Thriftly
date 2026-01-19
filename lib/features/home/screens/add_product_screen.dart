@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart'; // New Import
 import '../models/product_model.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-
+import 'package:flutter/services.dart';
 
 class AddProductScreen extends StatefulWidget {
   final Product? productToEdit;
@@ -55,41 +55,51 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   // --- UPDATED: PERMISSION HANDLING ---
-  Future<void> _pickImages() async {
+   Future<void> _pickImages() async {
   if (_isPickingImage) return;
-
+   // --- LIMIT CHECK ---
+  final int totalCurrentImages = _newImageFiles.length + _existingUrls.length;
+  if (totalCurrentImages >= 5) {
+    _showSnackBar("Maximum of 5 photos allowed.", isError: true);
+    return;
+  }
   PermissionStatus status;
 
   // 1. Version-aware Permission Request
   if (Platform.isAndroid) {
     final androidInfo = await DeviceInfoPlugin().androidInfo;
-    
-    // API 33 is Android 13
     if (androidInfo.version.sdkInt >= 33) {
       status = await Permission.photos.request();
     } else {
       status = await Permission.storage.request();
     }
   } else {
-    // iOS and other platforms
     status = await Permission.photos.request();
   }
 
-  // 2. First Async Guard: Check if user is still on screen
   if (!mounted) return;
 
   if (status.isGranted) {
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
     setState(() => _isPickingImage = true);
     
     try {
       final List<XFile> selected = await _picker.pickMultiImage(imageQuality: 70);
       
-      // 3. Second Async Guard: Check again after image picker returns
       if (!mounted) return;
 
       if (selected.isNotEmpty) {
         setState(() {
-          _newImageFiles.addAll(selected.map((x) => File(x.path)).toList());
+          // Only add up to the remaining slots
+          int remainingSlots = 5 - totalCurrentImages;
+          _newImageFiles.addAll(
+            selected.take(remainingSlots).map((x) => File(x.path)).toList()
+          );
+          
+          if (selected.length > remainingSlots) {
+            _showSnackBar("Only the first $remainingSlots images were added (Limit: 5)");
+          }
         });
       }
     } catch (e) {
@@ -100,7 +110,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   } else if (status.isPermanentlyDenied) {
     _showPermissionDialog();
   } else {
-    _showSnackBar("Permission denied. Access to photos is required to list items.", isError: true);
+    _showSnackBar("Permission denied. Access required to list items.", isError: true);
   }
 }
 
@@ -193,12 +203,19 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
 
     } catch (e) {
-      debugPrint("Upload Error: $e");
-      if (mounted) {
-        setState(() => _isLoading = false);
-        _showSnackBar("Error: Could not save item.", isError: true);
-      }
-    }
+  // This will print the exact DB error (e.g., 'numeric field overflow')
+  debugPrint("Upload Error Details: $e"); 
+  
+  if (mounted) {
+    setState(() => _isLoading = false);
+    // Show a more helpful message
+    String errorMsg = e.toString().contains("overflow") 
+        ? "Price is too large for the database." 
+        : "Error: Could not save item.";
+        
+    _showSnackBar(errorMsg, isError: true);
+  }
+}
   }
 
   
@@ -224,48 +241,66 @@ class _AddProductScreenState extends State<AddProductScreen> {
             child: Form(
               key: _formKey,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildLabel("Product Photos"),
-                  SizedBox(
-                    height: 110,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        _buildAddPhotoButton(),
-                        ..._existingUrls.map((url) => _imageThumbnail(url: url)),
-                        ..._newImageFiles.map((file) => _imageThumbnail(file: file)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 30),
-                  _buildLabel("Title"),
-                  _buildTextField(_titleCtrl, "e.g. Vintage Nike Sweatshirt"),
-                  const SizedBox(height: 20),
-                  _buildLabel("Description"),
-                  _buildTextField(_descCtrl, "Tell buyers about size, fit, and flaws", maxLines: 4),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(child: _buildPriceField()),
-                      const SizedBox(width: 16),
-                      Expanded(child: _buildCategoryDropdown()),
-                    ],
-                  ),
-                  const SizedBox(height: 30),
-                  _buildLabel("Condition"),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _conditionChip("New", Colors.green),
-                      _conditionChip("Good", Colors.orange),
-                      _conditionChip("Fair", Colors.red),
-                    ],
-                  ),
-                  const SizedBox(height: 40),
-                  _buildSubmitButton(isEditing),
-                ],
-              ),
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    // --- UPDATED SECTION START ---
+    Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _buildLabel("Product Photos"),
+        Text(
+          "${_newImageFiles.length + _existingUrls.length} / 5",
+          style: TextStyle(
+            color: (_newImageFiles.length + _existingUrls.length) >= 5 
+                ? Colors.red 
+                : Colors.grey,
+            fontWeight: FontWeight.bold,
+            fontSize: 12,
+          ),
+        ),
+      ],
+    ),
+    // --- UPDATED SECTION END ---
+
+    SizedBox(
+      height: 110,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          _buildAddPhotoButton(),
+          ..._existingUrls.map((url) => _imageThumbnail(url: url)),
+          ..._newImageFiles.map((file) => _imageThumbnail(file: file)),
+        ],
+      ),
+    ),
+    const SizedBox(height: 30),
+    _buildLabel("Title"),
+    _buildTextField(_titleCtrl, "e.g. Vintage Nike Sweatshirt"),
+    const SizedBox(height: 20),
+    _buildLabel("Description"),
+    _buildTextField(_descCtrl, "Tell buyers about size, fit, and flaws", maxLines: 4),
+    const SizedBox(height: 20),
+    Row(
+      children: [
+        Expanded(child: _buildPriceField()),
+        const SizedBox(width: 16),
+        Expanded(child: _buildCategoryDropdown()),
+      ],
+    ),
+    const SizedBox(height: 30),
+    _buildLabel("Condition"),
+    Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _conditionChip("New", Colors.green),
+        _conditionChip("Good", Colors.orange),
+        _conditionChip("Fair", Colors.red),
+      ],
+    ),
+    const SizedBox(height: 40),
+    _buildSubmitButton(isEditing),
+  ],
+),
             ),
           ),
           
@@ -300,20 +335,31 @@ class _AddProductScreenState extends State<AddProductScreen> {
   // --- UI HELPERS ---
 
   Widget _buildAddPhotoButton() {
-    return GestureDetector(
-      onTap: _pickImages,
-      child: Container(
-        width: 100,
-        margin: const EdgeInsets.only(right: 12),
-        decoration: BoxDecoration(
-          color: Colors.grey[100],
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: Colors.grey[300]!, style: BorderStyle.solid),
+  final bool isFull = (_newImageFiles.length + _existingUrls.length) >= 5;
+
+  return GestureDetector(
+    onTap: (isFull || _isPickingImage) ? null : _pickImages,
+    child: Container(
+      width: 100,
+      margin: const EdgeInsets.only(right: 12),
+      decoration: BoxDecoration(
+        color: isFull ? Colors.grey[50] : Colors.grey[100],
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: isFull ? Colors.grey[200]! : Colors.grey[300]!, 
+          style: BorderStyle.solid
         ),
-        child: Icon(Icons.add_a_photo_outlined, color: thriftlyTeal, size: 28),
       ),
-    );
-  }
+      child: _isPickingImage 
+        ? Center(child: CircularProgressIndicator(strokeWidth: 2, color: thriftlyTeal))
+        : Icon(
+            Icons.add_a_photo_outlined, 
+            color: isFull ? Colors.grey[400] : thriftlyTeal, 
+            size: 28
+          ),
+    ),
+  );
+}
 
   Widget _buildPriceField() {
     return Column(
@@ -406,14 +452,31 @@ class _AddProductScreenState extends State<AddProductScreen> {
   );
 
   Widget _buildTextField(TextEditingController ctrl, String hint, {bool isNumber = false, int maxLines = 1}) {
-    return TextFormField(
-      controller: ctrl,
-      keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-      maxLines: maxLines,
-      validator: (val) => (val == null || val.isEmpty) ? "Required" : null,
-      decoration: _inputDecoration(hint),
-    );
-  }
+  return TextFormField(
+    controller: ctrl,
+    keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+    maxLines: maxLines,
+    // Add these formatters to control the input strictly
+    inputFormatters: isNumber ? [
+      // 1. Limit to 8 digits (enough for 90,000,000)
+      LengthLimitingTextInputFormatter(8),
+      // 2. Allow only numbers and one decimal point
+      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+    ] : null,
+    validator: (val) {
+      if (val == null || val.isEmpty) return "Required";
+      
+      if (isNumber) {
+        final price = double.tryParse(val);
+        if (price == null) return "Invalid number";
+        if (price > 90000000) return "Max price is \$90,000,000";
+        if (price < 0) return "Price cannot be negative";
+      }
+      return null;
+    },
+    decoration: _inputDecoration(hint),
+  );
+}
 
   Widget _conditionChip(String label, Color color) {
     bool isSelected = _selectedCondition == label;

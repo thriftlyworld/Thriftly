@@ -4,9 +4,17 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:permission_handler/permission_handler.dart'; // 1. Add import
 import 'package:device_info_plus/device_info_plus.dart'; // 2. Add import
+import 'package:thriftly/main_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key});
+  // 1. Define the parameter
+  final bool isFirstTime; 
+
+  // 2. Update the constructor to accept it
+  const EditProfileScreen({
+    super.key, 
+    this.isFirstTime = false, // Default to false for regular edits
+  });
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -16,19 +24,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final supabase = Supabase.instance.client;
   final Color thriftlyTeal = const Color(0xFF008080);
   
-  final _usernameController = TextEditingController();
-  final _bioController = TextEditingController();
-  final _locationController = TextEditingController();
+  late final TextEditingController _usernameController;
+  late final TextEditingController _bioController;
+  late final TextEditingController _locationController;
+
+  // Variables to track initial state for the "Discard" check
+  String _initialUsername = '';
+  String _initialBio = '';
   
   bool _isLoading = false;
-  bool _isFetching = true; // Tracks initial data load
+  bool _isFetching = true; 
+  bool _isPickingImage = false;
   File? _imageFile;
   String? _currentAvatarUrl;
 
   @override
   void initState() {
     super.initState();
+    _usernameController = TextEditingController();
+    _bioController = TextEditingController();
+    _locationController = TextEditingController();
     _loadUserData();
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _bioController.dispose();
+    _locationController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadUserData() async {
@@ -36,18 +60,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (user == null) return;
     
     try {
-      // Ensure we fetch the most recent data from the 'profiles' table
-      final data = await supabase
-          .from('profiles')
-          .select()
-          .eq('id', user.id)
-          .single();
+      final data = await supabase.from('profiles').select().eq('id', user.id).single();
 
       if (mounted) {
         setState(() {
-          _usernameController.text = data['username'] ?? '';
-          _bioController.text = data['bio'] ?? '';
-          // Fetches the 'location' (e.g., "Ghana") saved during signup
+          // Store initial values to compare later
+          _initialUsername = data['username'] ?? '';
+          _initialBio = data['bio'] ?? '';
+          
+          _usernameController.text = _initialUsername;
+          _bioController.text = _initialBio;
           _locationController.text = data['location'] ?? 'Not set'; 
           _currentAvatarUrl = data['avatar_url'];
           _isFetching = false;
@@ -59,48 +81,87 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  Future<void> _pickImage() async {
-  PermissionStatus status;
+  // --- NEW LOGIC FOR DISCARD CHANGES ---
 
-  if (Platform.isAndroid) {
-    final androidInfo = await DeviceInfoPlugin().androidInfo;
-    
-    // API 33 is Android 13
-    if (androidInfo.version.sdkInt >= 33) {
-      status = await Permission.photos.request();
-    } else {
-      status = await Permission.storage.request();
-    }
-  } else {
-    // iOS and others
-    status = await Permission.photos.request();
+  bool _hasUnsavedChanges() {
+    // Check if current text differs from what we loaded initially
+    final usernameChanged = _usernameController.text.trim() != _initialUsername;
+    final bioChanged = _bioController.text.trim() != _initialBio;
+    final imageChanged = _imageFile != null;
+
+    return usernameChanged || bioChanged || imageChanged;
   }
 
-  // --- ASYNC GAP GUARD ---
-  // Fixes the "Don't use BuildContexts across async gaps" error
-  if (!mounted) return;
-
-  if (status.isGranted) {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 70,
-    );
-
-    if (!mounted) return; // Guard again after the second await
-
-    if (pickedFile != null) {
-      setState(() => _imageFile = File(pickedFile.path));
-    }
-  } else if (status.isPermanentlyDenied) {
-    _showPermissionDialog();
-  } else {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Permission denied. We need access to select photos."),
-        backgroundColor: Colors.red,
+  Future<bool> _showDiscardDialog() async {
+    return await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Discard Changes?"),
+        content: const Text("You have unsaved changes. Are you sure you want to leave?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Keep Editing", style: TextStyle(color: Colors.grey)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Discard", style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
-    );
+    ) ?? false;
+  }
+
+   Future<void> _pickImage() async {
+  if (_isPickingImage) return;
+
+  PermissionStatus status;
+
+  try {
+    // 1. Request appropriate permissions based on Platform
+    if (Platform.isAndroid) {
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      if (androidInfo.version.sdkInt >= 33) {
+        status = await Permission.photos.request();
+      } else {
+        status = await Permission.storage.request();
+      }
+    } else {
+      status = await Permission.photos.request();
+    }
+
+    if (!mounted) return;
+
+    if (status.isGranted) {
+      // --- THE CRITICAL FIX ---
+      // Adding a 300ms delay gives the OS time to finish dismissing the 
+      // permission dialog before the Image Picker tries to take over.
+      await Future.delayed(const Duration(milliseconds: 300));
+      
+      if (!mounted) return;
+      setState(() => _isPickingImage = true);
+
+      final picker = ImagePicker();
+      final pickedFile = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 70,
+      );
+
+      if (!mounted) return;
+
+      if (pickedFile != null) {
+        setState(() => _imageFile = File(pickedFile.path));
+      }
+    } else if (status.isPermanentlyDenied) {
+      _showPermissionDialog();
+    } else {
+      _showSnackBar("Permission denied", isError: true);
+    }
+  } catch (e) {
+    debugPrint("Error picking image: $e");
+  } finally {
+    // Release the lock so the user can try again
+    if (mounted) setState(() => _isPickingImage = false);
   }
 }
 
@@ -124,112 +185,178 @@ void _showPermissionDialog() {
   );
 }
 
-  Future<void> _saveProfile() async {
-    setState(() => _isLoading = true);
-    final user = supabase.auth.currentUser;
-    
-    try {
-      String? avatarUrl = _currentAvatarUrl;
-
-      // 1. Upload new avatar if selected
-      if (_imageFile != null) {
-        final fileExt = _imageFile!.path.split('.').last.toLowerCase();
-        final fileName = '${user!.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.$fileExt';
-        
-        await supabase.storage.from('avatars').upload(
-          fileName, 
-          _imageFile!,
-          fileOptions: const FileOptions(upsert: true),
-        );
-        avatarUrl = supabase.storage.from('avatars').getPublicUrl(fileName);
-      }
-      
-      // 2. Update Profile Data 
-      // We exclude 'location' to prevent users from bypassing the signup selection
-      await supabase.from('profiles').update({
-  'username': _usernameController.text.trim(),
-  'bio': _bioController.text.trim(),
-  'avatar_url': avatarUrl,
-  'updated_at': DateTime.now().toIso8601String(),
-}).eq('id', user!.id);
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Profile updated successfully!"), backgroundColor: Color(0xFF008080)),
-      );
-      Navigator.pop(context);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: ${e.toString()}"), backgroundColor: Colors.red),
-      );
-    } finally { 
-      if (mounted) setState(() => _isLoading = false); 
-    }
+    Future<void> _saveProfile() async {
+  // 1. Basic validation
+  if (_usernameController.text.trim().isEmpty) {
+    _showSnackBar("Please enter a username", isError: true);
+    return;
   }
 
+  setState(() => _isLoading = true);
+  final user = supabase.auth.currentUser;
+
+  try {
+    String? avatarUrl = _currentAvatarUrl;
+
+    // 2. Handle Image Upload (if a new one was picked)
+    if (_imageFile != null) {
+      final fileExt = _imageFile!.path.split('.').last.toLowerCase();
+      // Organizing by user ID folder
+      final fileName = '${user!.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.$fileExt';
+      
+      await supabase.storage.from('avatars').upload(
+        fileName,
+        _imageFile!,
+        fileOptions: const FileOptions(upsert: true),
+      );
+      
+      avatarUrl = supabase.storage.from('avatars').getPublicUrl(fileName);
+    }
+
+    // 3. Update Database
+    // Note: We use _bioController here to match your UI controllers
+    await supabase.from('profiles').update({
+  'username': _usernameController.text.trim(), // <--- This must not be empty!
+  'bio': _bioController.text.trim(), 
+      'avatar_url': avatarUrl,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', user!.id);
+
+    // --- ASYNC GAP GUARD ---
+    if (!mounted) return;
+
+    // 4. Handle Navigation based on if it's the first time
+    // --- Inside _saveProfile after the database update is successful ---
+    if (!mounted) return;
+
+    if (widget.isFirstTime) {
+      _showSnackBar("Welcome to Thriftly!");
+      
+      // MANUALLY NAVIGATE to MainScreen and clear the navigation stack
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const MainScreen()),
+        (route) => false,
+      );
+    } else {
+      _showSnackBar("Profile updated successfully!");
+      Navigator.pop(context);
+    }
+
+  } catch (e) {
+    debugPrint("Save Profile Error: $e");
+    if (mounted) {
+      _showSnackBar("Error saving profile: $e", isError: true);
+    }
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
+  }
+}
+
+
+
+void _showSnackBar(String message, {bool isError = false}) {
+  if (!mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      backgroundColor: isError ? Colors.red : thriftlyTeal,
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
+}
+  @override
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text("Edit Profile", style: TextStyle(fontWeight: FontWeight.bold)),
+    // WRAP EVERYTHING IN POPSCOPE
+    return PopScope(
+      canPop: false, // We handle the pop logic manually
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+
+        // If it's first-time setup, we might want to force them to finish 
+        // or allow them to exit depending on your flow. 
+        // Here, we allow immediate exit if no changes or if it's first time.
+        if (!_hasUnsavedChanges() || widget.isFirstTime) {
+          Navigator.of(context).pop();
+          return;
+        }
+
+        final shouldPop = await _showDiscardDialog();
+        if (shouldPop && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        centerTitle: true,
-      ),
-      body: _isFetching 
-        ? Center(child: CircularProgressIndicator(color: thriftlyTeal))
-        : RefreshIndicator(
-            onRefresh: _loadUserData,
-            color: thriftlyTeal,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  _buildAvatarPicker(),
-                  const SizedBox(height: 40),
-                  _buildTextField("Username", _usernameController, Icons.alternate_email),
-                  const SizedBox(height: 20),
-                  
-                  // READ-ONLY LOCATION (Official Signup Data)
-                  _buildTextField(
-                    "Account Location", 
-                    _locationController, 
-                    Icons.public,
-                    isReadOnly: true,
-                    suffix: const Icon(Icons.lock_outline, size: 18, color: Colors.grey),
-                  ),
-                  
-                  const SizedBox(height: 20),
-                  _buildTextField("Bio", _bioController, Icons.info_outline, maxLines: 4),
-                ],
+        appBar: AppBar(
+          title: Text(widget.isFirstTime ? "Set Up Profile" : "Edit Profile"),
+          automaticallyImplyLeading: !widget.isFirstTime, 
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          elevation: 0,
+          centerTitle: true,
+        ),
+        body: _isFetching 
+          ? Center(child: CircularProgressIndicator(color: thriftlyTeal))
+          : RefreshIndicator(
+              onRefresh: _loadUserData,
+              color: thriftlyTeal,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    _buildAvatarPicker(),
+                    const SizedBox(height: 40),
+                    _buildTextField("Username", _usernameController, Icons.alternate_email),
+                    const SizedBox(height: 20),
+                    _buildTextField(
+                      "Account Location", 
+                      _locationController, 
+                      Icons.public,
+                      isReadOnly: true,
+                      suffix: const Icon(Icons.lock_outline, size: 18, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 20),
+                    _buildTextField("Bio", _bioController, Icons.info_outline, maxLines: 4),
+                    if (widget.isFirstTime) ...[
+                      const SizedBox(height: 20),
+                      TextButton(
+                        onPressed: () async {
+                          await supabase.auth.signOut();
+                        },
+                        child: Text("Use a different account? Log Out", style: TextStyle(color: thriftlyTeal)),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-          ),
-      bottomNavigationBar: _buildBottomBar(),
+        bottomNavigationBar: _buildBottomBar(),
+      ),
     );
   }
 
   // --- SUB-WIDGETS ---
 
   Widget _buildAvatarPicker() {
-    return GestureDetector(
-      onTap: _pickImage,
-      child: Stack(
-        children: [
-          CircleAvatar(
-            radius: 60,
-            backgroundColor: Colors.grey[200],
-            backgroundImage: _imageFile != null 
-                ? FileImage(_imageFile!) 
-                : (_currentAvatarUrl != null ? NetworkImage(_currentAvatarUrl!) : null) as ImageProvider?,
-            child: (_imageFile == null && _currentAvatarUrl == null)
-                ? const Icon(Icons.person, size: 60, color: Colors.grey)
-                : null,
-          ),
+  return GestureDetector(
+    onTap: _isPickingImage ? null : _pickImage, // Disable while loading
+    child: Stack(
+      children: [
+        CircleAvatar(
+          radius: 60,
+          backgroundColor: Colors.grey[200],
+          backgroundImage: _imageFile != null 
+              ? FileImage(_imageFile!) 
+              : (_currentAvatarUrl != null ? NetworkImage(_currentAvatarUrl!) : null) as ImageProvider?,
+          child: _isPickingImage 
+              ? CircularProgressIndicator(color: thriftlyTeal) // Show loader
+              : (_imageFile == null && _currentAvatarUrl == null)
+                  ? const Icon(Icons.person, size: 60, color: Colors.grey)
+                  : null,
+        ),
           Positioned(
             bottom: 0,
             right: 4,

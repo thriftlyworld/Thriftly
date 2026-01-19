@@ -201,53 +201,79 @@ class _ListingItemState extends State<ListingItem> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      elevation: 0.5,
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+Widget build(BuildContext context) {
+  return Card(
+    elevation: 0.5,
+    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: ListTile(
-        contentPadding: const EdgeInsets.all(10),
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: widget.product.imageUrls.isNotEmpty
               ? Image.network(widget.product.imageUrls.first, width: 60, height: 60, fit: BoxFit.cover)
               : Container(width: 60, height: 60, color: Colors.grey[200], child: const Icon(Icons.image)),
         ),
-        title: Text(widget.product.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Row(
+        title: Text(
+          widget.product.title, 
+          style: const TextStyle(fontWeight: FontWeight.bold),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis, // Prevents long titles from breaking layout
+        ),
+        subtitle: Column( // Changing Row to Column here prevents horizontal overflow
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("\$${widget.product.price.toStringAsFixed(2)}", style: TextStyle(color: widget.thriftlyTeal, fontWeight: FontWeight.bold)),
-            const Spacer(),
-            Text(_localIsSold ? "Sold" : "Available", style: TextStyle(color: _localIsSold ? Colors.red : Colors.green, fontSize: 12)),
-            Transform.scale(
-              scale: 0.7,
-              child: Switch(
-                value: _localIsSold,
-                onChanged: (val) {
-                  setState(() => _localIsSold = val);
-                  widget.onToggleStatus(val);
-                },
-                activeThumbColor: Colors.red,
-                inactiveThumbColor: Colors.green,
+            const SizedBox(height: 4),
+            Text(
+              "\$${widget.product.price.toStringAsFixed(2)}", 
+              style: TextStyle(color: widget.thriftlyTeal, fontWeight: FontWeight.bold)
+            ),
+            Row(
+              children: [
+                Text(
+                  _localIsSold ? "Sold" : "Available", 
+                  style: TextStyle(color: _localIsSold ? Colors.red : Colors.green, fontSize: 12)
+                ),
+                Transform.scale(
+                  scale: 0.6,
+                  child: Switch(
+                    value: _localIsSold,
+                    onChanged: (val) {
+                      setState(() => _localIsSold = val);
+                      widget.onToggleStatus(val);
+                    },
+                    activeThumbColor: Colors.red,
+                    inactiveThumbColor: Colors.green,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        trailing: Column( // Move actions to a vertical column to save horizontal space
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Expanded(
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: const Icon(Icons.edit_outlined, color: Colors.blue, size: 20),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => AddProductScreen(productToEdit: widget.product))),
+              ),
+            ),
+            Expanded(
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                onPressed: widget.onDelete,
               ),
             ),
           ],
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.edit_outlined, color: Colors.blue),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => AddProductScreen(productToEdit: widget.product))),
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red),
-              onPressed: widget.onDelete,
-            ),
-          ],
-        ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

@@ -70,11 +70,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         ),
                       ),
                       Text(
-                        "\$${widget.product.price.toStringAsFixed(2)}",
-                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: thriftlyTeal),
-                      ),
+      widget.product.formattedPrice, // <--- Now uses your robust formatter!
+      style: TextStyle(
+        fontSize: 24, 
+        fontWeight: FontWeight.bold, 
+        color: thriftlyTeal
+      ),
+    ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  const Divider(),
                   const SizedBox(height: 8),
                   
                   // --- TAGS (Category & Condition) ---

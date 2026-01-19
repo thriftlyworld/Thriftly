@@ -18,20 +18,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final supabase = Supabase.instance.client;
 
   // Stream to listen to profile changes in Realtime
-  late final Stream<List<Map<String, dynamic>>> _profileStream;
+  // 1. Make the stream nullable to handle the "logged out" state safely
+Stream<List<Map<String, dynamic>>>? _profileStream;
 
-  @override
-  void initState() {
-    super.initState();
-    final user = supabase.auth.currentUser;
-    if (user != null) {
-      _profileStream = supabase
-          .from('profiles')
-          .stream(primaryKey: ['id'])
-          .eq('id', user.id)
-          .limit(1);
-    }
+@override
+void initState() {
+  super.initState();
+  _initializeProfileStream();
+}
+
+void _initializeProfileStream() {
+  final user = supabase.auth.currentUser;
+  if (user != null) {
+    // Initialize the stream only if the user exists
+    _profileStream = supabase
+        .from('profiles')
+        .stream(primaryKey: ['id'])
+        .eq('id', user.id)
+        .limit(1);
   }
+}
 
   Future<Map<String, int>> _getStats() async {
     final user = supabase.auth.currentUser;
@@ -80,6 +86,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+
+    if (_profileStream == null) {
+    return const Scaffold(
+      body: Center(child: CircularProgressIndicator()),
+    );
+  }
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -90,11 +103,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         foregroundColor: Colors.black,
       ),
       body: StreamBuilder<List<Map<String, dynamic>>>(
-        stream: _profileStream,
-        builder: (context, snapshot) {
-          final profile = snapshot.data?.firstOrNull;
-          final username = profile?['username'] ?? "Thrifter";
-          final avatarUrl = profile?['avatar_url'];
+         stream: _profileStream,
+      builder: (context, snapshot) {
+        // Handle loading state
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        // 3. Use safe access for profile data
+        final profile = snapshot.data?.firstOrNull;
+        final username = profile?['username'] ?? "Thrifter";
+        final avatarUrl = profile?['avatar_url'];
 
           return SingleChildScrollView(
             child: Column(

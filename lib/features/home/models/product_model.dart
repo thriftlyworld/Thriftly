@@ -1,3 +1,6 @@
+import 'package:intl/intl.dart';
+
+
 class Product {
   final String id;
   final String sellerId;
@@ -21,21 +24,32 @@ class Product {
     required this.condition,
     this.isSold = false,
   });
+   // You'll need the 'intl' package for this (flutter pub add intl)
+// import 'package:intl/intl.dart';
 
+String get formattedPrice {
+  return NumberFormat.currency(
+    symbol: '\$', 
+    decimalDigits: 2,
+    locale: "en_US"
+  ).format(price);
+}
   factory Product.fromMap(Map<String, dynamic> map) {
-    return Product(
-      id: map['id'].toString(),
-      sellerId: map['seller_id'],
-      title: map['title'],
-      description: map['description'],
-      price: (map['price'] as num).toDouble(),
-      // Handle the Postgres array conversion
-      imageUrls: List<String>.from(map['image_urls'] ?? []), 
-      category: map['category'] ?? 'General',
-      condition: map['condition'] ?? 'Good',
-      isSold: map['is_sold'] ?? false,
-    );
-  }
+  return Product(
+    id: map['id'].toString(),
+    sellerId: map['seller_id'] ?? '',
+    title: map['title'] ?? '',
+    description: map['description'] ?? '',
+    // --- ROBUST PRICE PARSING ---
+    // This handles cases where price might be an int, double, or String
+    price: double.tryParse(map['price'].toString()) ?? 0.0, 
+    // ----------------------------
+    imageUrls: List<String>.from(map['image_urls'] ?? []), 
+    category: map['category'] ?? 'General',
+    condition: map['condition'] ?? 'Good',
+    isSold: map['is_sold'] ?? false,
+  );
+}
 
   Map<String, dynamic> toMap() {
     return {
